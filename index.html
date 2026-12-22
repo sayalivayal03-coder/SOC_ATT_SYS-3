@@ -109,12 +109,14 @@
         localStorage.setItem("soc_tracking_active", resolvedType === "Clock Out" ? "0" : "1");
         localStorage.setItem("soc_tracking_user", name);
         localStorage.setItem("soc_tracking_date", new Date().toDateString());
+        if (window.SOC) { resolvedType === "Clock Out" ? SOC.stop() : SOC.start(name); }
         setTimeout(sendTrailPoint, 3000);
       } catch (_) {}
     }
 
     // Clock In pasun Clock Out paryant dar 2 minitani location save
     function sendTrailPoint() {
+      if (window.SOC) return; // app swatah location pathavto
       let name;
       try {
         if (localStorage.getItem("soc_tracking_active") !== "1") return;
