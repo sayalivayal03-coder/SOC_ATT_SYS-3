@@ -92,7 +92,11 @@ async function draw(fit){
       const on=isToday&&active.some(p=>p.name.toLowerCase()===name.toLowerCase());
       if(pts.length<2) continue;
       pin(name,on?"Live":(isToday?"Logout":"Shevat"),last,on?"#ea4335":"#1a73e8");
-      const line=await roadLine(pts);
+      // 150 m peksha kami halchal (GPS farak) tashich sodun dya
+      const moved=[first];
+      pts.forEach(p=>{ if(map.distance([p.lat,p.lng],[moved[moved.length-1].lat,moved[moved.length-1].lng])>150) moved.push(p); });
+      if(moved.length<2) continue;
+      const line=await roadLine(moved);
       if(mine!==run) return;
       L.polyline(line,{color:colors[n%colors.length],weight:5,opacity:0.9}).addTo(layer);
       bounds.push(...line);
