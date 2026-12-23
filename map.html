@@ -80,7 +80,7 @@ async function draw(fit){
   let count=0;
   if(mode==="live"){
     active.filter(p=>!emp.value||p.name===emp.value).forEach(p=>{
-      pin(p.name,"Live",p,"#ea4335"); bounds.push([p.lat,p.lng]); count++;
+      pin(p.name,p.date===todayISO().split("-").reverse().join("/")?"Live":"Shevat "+p.date,p,"#ea4335"); bounds.push([p.lat,p.lng]); count++;
     });
   } else {
     const names=Object.keys(groups);

@@ -120,7 +120,6 @@
       let name;
       try {
         if (localStorage.getItem("soc_tracking_active") !== "1") return;
-        if (localStorage.getItem("soc_tracking_date") !== new Date().toDateString()) return;
         name = localStorage.getItem("soc_tracking_user");
       } catch (_) { return; }
       if (!name || !navigator.geolocation) return;
@@ -301,6 +300,12 @@
     }
 
     window.addEventListener("load", async function () {
+      // Clock Out kele nasel tar app ughadtach tracking punha chalu
+      try {
+        if (window.SOC && localStorage.getItem("soc_tracking_active") === "1") {
+          SOC.start(localStorage.getItem("soc_tracking_user"));
+        }
+      } catch (_) {}
       clearBodyGuide();
       showStatus("Starting camera and face models...", "#d35400");
       warmUpLocation();
