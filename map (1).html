@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Tracking - Shree Om Construction</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+body{margin:0;font-family:sans-serif}
+#bar{padding:6px;height:92px;box-sizing:border-box;overflow:auto}
+button,input{padding:7px 10px;font-size:14px}
+button.on{background:#1a73e8;color:#fff;border:1px solid #1a73e8}
+select{padding:7px;font-size:15px}
+#info{font-size:13px}
+#map{height:calc(100vh - 92px)}
+</style>
+</head>
+<body>
+<div id="bar"><input type="date" id="date"> <select id="emp"><option value="">All Employees</option></select><br>
+<button id="route">Route</button> <button id="live">Live</button> <button id="login" class="on">All Login</button> <span id="info">Load hot aahe...</span></div>
+<div id="map"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+const API="https://script.google.com/macros/s/AKfycbx2UMkNzGlG5Os70-OJZGqGqRMbu0nAoinr8Sh-HKTEJ3vCJrGrwFTZWe8yA4Rhonpn/exec";
+const ESRI="https://server.arcgisonline.com/ArcGIS/rest/services/";
+const emp=document.getElementById("emp"), info=document.getElementById("info");
+const tile=(u,a)=>L.tileLayer(u,{maxZoom:19,maxNativeZoom:18,attribution:a});
+const satellite=L.layerGroup([
+  tile(ESRI+"World_Imagery/MapServer/tile/{z}/{y}/{x}","Imagery © Esri"),
+  tile(ESRI+"Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",""),
+  tile(ESRI+"Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}","")
+]);
+const road=tile("https://tile.openstreetmap.org/{z}/{x}/{y}.png","© OpenStreetMap");
+const map=L.map("map",{layers:[satellite]}).setView([18.497,73.885],14);
+L.control.layers({"Satellite":satellite,"Road map":road}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+const colors=["#1a73e8","#ff9100","#e040fb","#00bcd4","#fbbc04","#795548"];
+const $=id=>document.getElementById(id);
+const todayISO=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
+$("date").value=todayISO();
+let all=[], active=[], mode="login", run=0;
+const roads={};
+
+function popup(name,label,p){
+  const d=document.createElement("div");
+  d.textContent=name+" | "+label+": "+p.time+" ";
+  const a=document.createElement("a");
+  a.href="https://www.google.com/maps?q="+p.lat+","+p.lng;
+  a.target="_blank";
+  a.textContent="Google Maps";
+  d.appendChild(a);
+  return d;
+}
+function pin(name,label,p,color){
+  const icon=L.divIcon({className:"",iconSize:[28,40],iconAnchor:[14,40],popupAnchor:[0,-36],tooltipAnchor:[0,-36],
+    html:'<svg width="28" height="40" viewBox="0 0 28 40"><path d="M14 0C6 0 0 6 0 14c0 10 14 26 14 26s14-16 14-26C28 6 22 0 14 0z" fill="'+color+'" stroke="#fff" stroke-width="2"/><circle cx="14" cy="14" r="5" fill="#fff"/></svg>'});
+  const t=document.createElement("span");
+  t.textContent=name+" - "+label+" "+p.time;
+  L.marker([p.lat,p.lng],{icon:icon}).addTo(layer).bindPopup(popup(name,label,p)).bindTooltip(t,{permanent:true,direction:"top"});
+}
+
+// rastyavarun andajit route (free OSRM demo server)
+async function roadLine(pts){
+  const step=Math.max(1,Math.ceil(pts.length/25));
+  const use=pts.filter((p,i)=>i%step===0||i===pts.length-1);
+  const key=use.map(p=>p.lng+","+p.lat).join(";");
+  if(roads[key]) return roads[key];
+  try{
+    const d=await (await fetch("https://router.project-osrm.org/route/v1/driving/"+key+"?overview=full&geometries=geojson")).json();
+    return roads[key]=d.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]);
+  }catch(e){ return pts.map(p=>[p.lat,p.lng]); }
+}
+
+async function draw(fit){
+  const mine=++run;
+  layer.clearLayers();
+  const isToday=$("date").value===todayISO(), bounds=[];
+  const groups={};
+  all.filter(p=>!emp.value||p.name===emp.value).forEach(p=>(groups[p.name]=groups[p.name]||[]).push(p));
+  let count=0;
+  if(mode==="live"){
+    active.filter(p=>!emp.value||p.name===emp.value).forEach(p=>{
+      pin(p.name,p.date===todayISO().split("-").reverse().join("/")?"Live":"Shevat "+p.date,p,"#ea4335"); bounds.push([p.lat,p.lng]); count++;
+    });
+  } else {
+    const names=Object.keys(groups);
+    for(let n=0;n<names.length;n++){
+      const name=names[n], pts=groups[name], first=pts[0], last=pts[pts.length-1];
+      count++;
+      pin(name,"Login",first,"#34a853"); bounds.push([first.lat,first.lng]);
+      if(mode!=="route") continue;
+      const on=isToday&&active.some(p=>p.name.toLowerCase()===name.toLowerCase());
+      if(pts.length<2) continue;
+      pin(name,on?"Live":(isToday?"Logout":"Shevat"),last,on?"#ea4335":"#1a73e8");
+      // 150 m peksha kami halchal (GPS farak) tashich sodun dya
+      const moved=[first];
+      pts.forEach(p=>{ if(map.distance([p.lat,p.lng],[moved[moved.length-1].lat,moved[moved.length-1].lng])>150) moved.push(p); });
+      if(moved.length<2) continue;
+      const line=await roadLine(moved);
+      if(mine!==run) return;
+      L.polyline(line,{color:colors[n%colors.length],weight:5,opacity:0.9}).addTo(layer);
+      bounds.push(...line);
+    }
+  }
+  info.textContent=count?"Employees: "+count:"Data nahi.";
+  if(fit&&bounds.length) map.fitBounds(bounds,{maxZoom:17,padding:[50,50]});
+}
+
+async function load(fit){
+  try{
+    const [t,a]=await Promise.all([
+      fetch(API+"?action=getLiveTrail").then(r=>r.json()),
+      fetch(API+"?action=getActiveLiveMap").then(r=>r.json())
+    ]);
+    const day=$("date").value.split("-").reverse().join("/");
+    all=t.points.filter(p=>p.date===day);
+    active=a.employees;
+    const have=[...emp.options].map(o=>o.value);
+    [...new Set(t.points.map(p=>p.name).concat(active.map(p=>p.name)))].sort()
+      .forEach(n=>{ if(!have.includes(n)) emp.add(new Option(n,n)); });
+    draw(fit);
+  }catch(e){info.textContent="Data load zala nahi.";}
+}
+["route","live","login"].forEach(id=>$(id).onclick=()=>{
+  mode=id;
+  ["route","live","login"].forEach(x=>$(x).className=x===id?"on":"");
+  if(id==="live") $("date").value=todayISO();
+  load(true);
+});
+$("date").onchange=()=>{ if(mode==="live") $("route").click(); else load(true); };
+emp.onchange=()=>draw(true);
+load(true);
+setInterval(()=>load(false),20000);
+</script>
+</body>
+</html>
